@@ -12,9 +12,17 @@ target_link_libraries(invisibilis PRIVATE
     Qt6::DBus Qt6::Quick Qt6::QuickControls2 Qt6::WebEngineQuick Qt6::Widgets
     KF6::GlobalAccel LayerShellQt::Interface
 )
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
+    set(browser_profile qml/BrowserProfilePrototype.qml)
+else()
+    set(browser_profile qml/BrowserProfileLegacy.qml)
+endif()
+set_source_files_properties(${browser_profile} PROPERTIES QT_RESOURCE_ALIAS qml/BrowserProfile.qml)
+
 qt_add_resources(invisibilis "interface"
     PREFIX "/"
-    FILES qml/Browser.qml qml/Edge.qml qml/Caption.qml qml/Glyph.qml assets/invisibilis.png
+    FILES qml/Browser.qml qml/FrameEditor.qml qml/Edge.qml qml/Caption.qml qml/Glyph.qml
+          ${browser_profile} assets/invisibilis.png
 )
 
 include(GNUInstallDirs)

@@ -12,6 +12,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRegion>
 #include <QRegularExpression>
 #include <QScreen>
 #include <QSettings>
@@ -54,12 +55,14 @@ class Navigator final : public QObject
     Q_PROPERTY(bool stealth READ stealth NOTIFY stealthChanged)
     Q_PROPERTY(QString shortcut READ shortcut NOTIFY shortcutChanged)
     Q_PROPERTY(QString shortcutStatus READ shortcutStatus NOTIFY shortcutChanged)
+    Q_PROPERTY(QRect frame READ frame NOTIFY frameChanged)
 
 public:
     explicit Navigator(QObject *parent = nullptr)
         : QObject(parent)
         , m_transparency(qBound(1, m_settings.value("opacity", 100).toInt(), 100))
         , m_stealth(m_settings.value("stealth", false).toBool())
+        , m_relativeFrame(m_settings.value("window/frame", QRectF(0, 0, 1, 1)).toRectF())
     {
         m_shortcutAction.setObjectName("ToggleNavigator");
         m_shortcutAction.setText(QStringLiteral("Ostende vel cela   Показать или скрыть"));
@@ -105,6 +108,10 @@ public:
         if (!m_browser || !m_edge)
             return false;
 
+        connect(m_browser, &QWindow::widthChanged, this, &Navigator::updateFrame);
+        connect(m_browser, &QWindow::heightChanged, this, &Navigator::updateFrame);
+        updateFrame();
+
         using Layer = LayerShellQt::Window;
         auto *browserLayer = Layer::get(m_browser);
         browserLayer->setScope("invisibilis");
@@ -131,7 +138,8 @@ public:
         connect(m_browser, &QWindow::activeChanged, this, [this] {
             if (m_browser->isActive()) {
                 m_hadFocus = true;
-            } else if (m_stealth && m_hadFocus && m_browser->isVisible()) {
+            } else if (m_stealth && m_hadFocus && m_browser->isVisible()
+                       && !m_browser->property("geometryEditing").toBool()) {
                 conceal();
             }
         });
@@ -147,6 +155,52 @@ public:
         return keys.isEmpty() ? QString() : keys.first().toString(QKeySequence::PortableText);
     }
     QString shortcutStatus() const { return m_shortcutStatus; }
+    QRect frame() const { return m_frame; }
+
+    Q_INVOKABLE void dragFrame(const QRect &initial, const QPoint &delta, int edges)
+    {
+        const auto bounds = m_browser->size();
+        const auto minimum = minimumFrameSize();
+        if (bounds.isEmpty() || !QRect(QPoint(), bounds).contains(initial)
+            || initial.width() < minimum.width() || initial.height() < minimum.height())
+            return;
+        int left = initial.x();
+        int top = initial.y();
+        int right = left + initial.width();
+        int bottom = top + initial.height();
+
+        if (edges == 0) {
+            left = qBound(0, left + delta.x(), bounds.width() - initial.width());
+            top = qBound(0, top + delta.y(), bounds.height() - initial.height());
+            right = left + initial.width();
+            bottom = top + initial.height();
+        } else {
+            if (edges & Qt::LeftEdge)
+                left = qBound(0, left + delta.x(), right - minimum.width());
+            if (edges & Qt::RightEdge)
+                right = qBound(left + minimum.width(), right + delta.x(), bounds.width());
+            if (edges & Qt::TopEdge)
+                top = qBound(0, top + delta.y(), bottom - minimum.height());
+            if (edges & Qt::BottomEdge)
+                bottom = qBound(top + minimum.height(), bottom + delta.y(), bounds.height());
+        }
+
+        m_relativeFrame = QRectF(qreal(left) / bounds.width(), qreal(top) / bounds.height(),
+                                 qreal(right - left) / bounds.width(), qreal(bottom - top) / bounds.height());
+        updateFrame();
+    }
+
+    Q_INVOKABLE void storeFrame()
+    {
+        m_settings.setValue("window/frame", m_relativeFrame);
+    }
+
+    Q_INVOKABLE void resetFrame()
+    {
+        m_relativeFrame = QRectF(0, 0, 1, 1);
+        updateFrame();
+        storeFrame();
+    }
 
     void setTransparency(int value)
     {
@@ -249,8 +303,34 @@ signals:
     void transparencyChanged();
     void stealthChanged();
     void shortcutChanged();
+    void frameChanged();
 
 private:
+    QSize minimumFrameSize() const
+    {
+        return m_browser->size().boundedTo(QSize(540, 300));
+    }
+
+    void updateFrame()
+    {
+        const auto bounds = m_browser->size();
+        if (bounds.isEmpty())
+            return;
+
+        const auto minimum = minimumFrameSize();
+        const int width = qBound(minimum.width(), qRound(m_relativeFrame.width() * bounds.width()), bounds.width());
+        const int height = qBound(minimum.height(), qRound(m_relativeFrame.height() * bounds.height()), bounds.height());
+        const int x = qBound(0, qRound(m_relativeFrame.x() * bounds.width()), bounds.width() - width);
+        const int y = qBound(0, qRound(m_relativeFrame.y() * bounds.height()), bounds.height() - height);
+        const QRect frame(x, y, width, height);
+        m_browser->setMask(frame.size() == bounds ? QRegion() : QRegion(frame));
+        if (frame == m_frame)
+            return;
+
+        m_frame = frame;
+        emit frameChanged();
+    }
+
     void reveal()
     {
         m_hiding = false;
@@ -277,6 +357,8 @@ private:
     QSettings m_settings;
     int m_transparency;
     bool m_stealth;
+    QRectF m_relativeFrame;
+    QRect m_frame;
     QQuickWindow *m_browser = nullptr;
     QQuickWindow *m_edge = nullptr;
     bool m_hiding = false;

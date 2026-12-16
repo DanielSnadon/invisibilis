@@ -13,10 +13,12 @@ Window {
     height: 720
     flags: Qt.FramelessWindowHint
     property bool entered: false
+    property bool geometryEditing: false
     property bool panelOpen: false
     property bool settingsOpen: false
     property var tabs: []
     property WebEngineView currentPage: null
+    property WebEngineProfile sharedProfile: null
     readonly property real visibilityFraction: browser.bridge.transparency / 100
 
     onClosing: (event) => {
@@ -26,14 +28,21 @@ Window {
 
     onEnteredChanged: {
         leaveDelay.stop()
-        slide.stop()
-        if (entered) {
-            slide.to = 0
-        } else {
+        if (!entered) {
             panelOpen = false
-            slide.to = -width
+            geometryEditing = false
         }
-        slide.start()
+        fade.stop()
+        fade.to = entered ? 1 : 0
+        fade.start()
+    }
+
+    onGeometryEditingChanged: {
+        leaveDelay.stop()
+        if (geometryEditing)
+            panelOpen = false
+        else
+            bridge.storeFrame()
     }
 
     function addTab(url, activate) {
@@ -67,6 +76,7 @@ Window {
     }
 
     function focusAddress() {
+        geometryEditing = false
         panelOpen = true
         settingsOpen = false
         address.forceActiveFocus()
@@ -90,15 +100,18 @@ Window {
         }
     }
 
-    Component.onCompleted: addTab(null, true)
+    Component.onCompleted: {
+        sharedProfile = browserProfile.createProfile()
+        addTab(null, true)
+    }
 
     HoverHandler {
-        parent: browser.contentItem
+        parent: sheet
         blocking: false
         onHoveredChanged: {
             if (hovered)
                 leaveDelay.stop()
-            else if (browser.entered && browser.bridge.stealth)
+            else if (browser.entered && !browser.geometryEditing && browser.bridge.stealth)
                 leaveDelay.restart()
         }
     }
@@ -109,6 +122,7 @@ Window {
         onTriggered: browser.bridge.conceal()
     }
 
+    Shortcut { sequence: "Ctrl+Shift+M"; onActivated: browser.geometryEditing = !browser.geometryEditing }
     Shortcut { sequence: "Ctrl+L"; onActivated: browser.focusAddress() }
     Shortcut {
         sequence: "Ctrl+T"
@@ -123,16 +137,14 @@ Window {
     Shortcut {
         sequence: "Esc"
         onActivated: {
-            if (browser.panelOpen)
+            if (browser.geometryEditing)
+                browser.geometryEditing = false
+            else if (browser.panelOpen)
                 browser.togglePanel()
         }
     }
 
-    WebEngineProfile {
-        id: browserProfile
-        storageName: "invisibilis"
-        Component.onCompleted: offTheRecord = false
-    }
+    BrowserProfile { id: browserProfile }
 
     Component {
         id: pageComponent
@@ -140,7 +152,7 @@ Window {
             id: webPage
             anchors.fill: parent
             visible: browser.currentPage === webPage
-            profile: browserProfile
+            profile: browser.sharedProfile
             backgroundColor: "#111418"
             url: "about:blank"
             settings.forceDarkMode: true
@@ -158,16 +170,19 @@ Window {
 
     Item {
         id: sheet
-        width: browser.width
-        height: browser.height
-        x: -browser.width
+        x: browser.bridge.frame.x
+        y: browser.bridge.frame.y
+        width: browser.bridge.frame.width
+        height: browser.bridge.frame.height
+        opacity: 0
+        layer.enabled: opacity > 0 && opacity < 1
 
         NumberAnimation {
-            id: slide
+            id: fade
             target: sheet
-            property: "x"
-            duration: 220
-            easing.type: Easing.OutCubic
+            property: "opacity"
+            duration: 180
+            easing.type: Easing.InOutQuad
             onFinished: if (!browser.entered) browser.bridge.finishConceal()
         }
 
@@ -368,7 +383,7 @@ Window {
                     Layout.fillWidth: true
                     spacing: 5
 
-                    Rectangle { Layout.fillWidth: true; height: 1; color: "#37444c" }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#37444c" }
 
                     RowLayout {
                         spacing: 7
@@ -433,13 +448,31 @@ Window {
                             }
                         }
                         Caption { latin: "Modus occultus"; russian: "Скрытный режим" }
+                        Item { Layout.fillWidth: true }
+                        Glyph {
+                            text: "↔"; latin: "Fenestra"; russian: "Размер и положение окна"
+                            onClicked: browser.geometryEditing = true
+                        }
+                        Caption { latin: "Fenestra"; russian: "Окно" }
                     }
                 }
             }
         }
 
+        FrameEditor {
+            anchors.fill: parent
+            visible: browser.geometryEditing
+            surface: browser.contentItem
+            frame: browser.bridge.frame
+            onDragged: (initial, delta, edges) => browser.bridge.dragFrame(initial, delta, edges)
+            onSaved: browser.bridge.storeFrame()
+            onReset: browser.bridge.resetFrame()
+            onDone: browser.geometryEditing = false
+        }
+
         AbstractButton {
             id: menuButton
+            visible: !browser.geometryEditing
             width: 28
             height: 22
             anchors.top: parent.top

@@ -11,14 +11,12 @@ git clone https://github.com/DanielSnadon/invisibilis.git
 cd invisibilis
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-./build/invisibilis
-```
-
-Ad indicem applicationum · <sub>В меню приложений</sub>
-
-```bash
 sudo cmake --install build
+invisibilis
 ```
+
+Institutio tabulam `invisibilis.desktop` in indicem applicationum addit, ut portale XDG navigatorem agnoscat.
+<sub><i>Установка добавляет invisibilis.desktop в меню приложений. Этот файл нужен XDG Desktop Portal, чтобы распознать приложение. При запуске сборки без установленного файла портал может вывести «App info not found».</i></sub>
 
 ## Usus · <sub>Управление</sub>
 
@@ -30,10 +28,11 @@ sudo cmake --install build
 | Renova / Claude instrumenta <sub>Обновить / закрыть панель</sub> | `Ctrl+R` / `Esc` |
 | Ostende vel cela <sub>Показать / скрыть в трей</sub> | `Meta+Shift+I` · Optiones → Clavis universalis <sub>Меняется в настройках. Meta — клавиша Win.</sub> |
 | Visibilitas plena <sub>Вернуть 100% видимости</sub> | `Ctrl+Shift+0` · Plena visibilitas <sub>Или пункт «Видимость 100%» в меню значка трея.</sub> |
-| Modus occultus <sub>Скрытный режим</sub> | Optiones → Modus occultus <sub>Спрячь окно и задержи указатель у левого края основного монитора. Окно скрывается после ухода указателя или потери фокуса.</sub> |
+| Fenestra <sub>Размер и положение окна</sub> | Optiones → Fenestra / `Ctrl+Shift+M` <sub>Потяни за угол, чтобы изменить размер, или за верхнюю плашку, чтобы переместить окно. Кнопка ⤢ разворачивает его во всю рабочую область. ✓ или Esc завершает настройку.</sub> |
+| Modus occultus <sub>Скрытный режим</sub> | Optiones → Modus occultus <sub>Окно плавно проявляется при наведении на левый край основного монитора. После ухода указателя или потери фокуса оно плавно скрывается.</sub> |
 
 Visibilitas: 1–100%. Signum trium punctorum opacum manet.
 <sub><i>Видимость страницы и нижней панели регулируется от 1 до 100%. Три точки остаются непрозрачными.</i></sub>
 
-Clavis, visibilitas et modus occultus servantur.
-<sub><i>Хоткей, видимость и скрытный режим сохраняются между запусками.</i></sub>
+Clavis, visibilitas, modus occultus, situs et magnitudo fenestrae servantur.
+<sub><i>Хоткей, видимость, скрытный режим, положение и размер окна сохраняются между запусками.</i></sub>
