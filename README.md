@@ -30,7 +30,7 @@ sudo cmake --install build
 | Renova / Claude instrumenta <sub>Обновить / закрыть панель</sub> | `Ctrl+R` / `Esc` |
 | Ostende vel cela <sub>Показать / скрыть в трей</sub> | `Meta+Shift+I` · Optiones → Clavis universalis <sub>Меняется в настройках. Meta — клавиша Win.</sub> |
 | Visibilitas plena <sub>Вернуть 100% видимости</sub> | `Ctrl+Shift+0` · Plena visibilitas <sub>Или пункт «Видимость 100%» в меню значка трея.</sub> |
-| Modus occultus <sub>Скрытный режим</sub> | Optiones → Modus occultus <sub>Спрячь окно и задержи указатель у левого края основного монитора. Окно также скрывается после потери фокуса.</sub> |
+| Modus occultus <sub>Скрытный режим</sub> | Optiones → Modus occultus <sub>Спрячь окно и задержи указатель у левого края основного монитора. Окно скрывается после ухода указателя или потери фокуса.</sub> |
 
 Visibilitas: 1–100%. Signum trium punctorum opacum manet.
 <sub><i>Видимость страницы и нижней панели регулируется от 1 до 100%. Три точки остаются непрозрачными.</i></sub>
