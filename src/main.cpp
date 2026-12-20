@@ -1,10 +1,19 @@
+#ifdef _WIN32
+#include "WindowsShortcut.h"
+#include <QCursor>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QLockFile>
+#include <QStandardPaths>
+#else
 #include <KGlobalAccel>
 #include <LayerShellQt/Window>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#endif
 
 #include <QAction>
 #include <QApplication>
-#include <QDBusConnection>
-#include <QDBusMessage>
 #include <QIcon>
 #include <QKeySequence>
 #include <QMenu>
@@ -25,9 +34,13 @@
 #include <cstring>
 
 namespace {
+#ifdef _WIN32
+constexpr auto defaultShortcut = "Ctrl+Alt+I";
+#else
 constexpr auto serviceName = "io.github.danielsnadon.invisibilis";
 constexpr auto objectPath = "/Navigator";
 constexpr auto defaultShortcut = "Meta+Shift+I";
+#endif
 
 QUrl webUrl(const QString &input)
 {
@@ -61,6 +74,9 @@ class Navigator final : public QObject
     Q_PROPERTY(QString shortcut READ shortcut NOTIFY shortcutChanged)
     Q_PROPERTY(QString shortcutStatus READ shortcutStatus NOTIFY shortcutChanged)
     Q_PROPERTY(QRect frame READ frame NOTIFY frameChanged)
+    Q_PROPERTY(QStringList sessionUrls READ sessionUrls CONSTANT)
+    Q_PROPERTY(int sessionIndex READ sessionIndex CONSTANT)
+    Q_PROPERTY(QString shortcutExample READ shortcutExample CONSTANT)
 
 public:
     explicit Navigator(QObject *parent = nullptr)
@@ -72,6 +88,12 @@ public:
     {
         applyTheme();
 
+#ifdef _WIN32
+        const auto stored = m_settings.value("shortcut", defaultShortcut).toString();
+        m_windowsShortcut.setShortcut(QKeySequence::fromString(stored, QKeySequence::PortableText));
+        m_edgePoll.setInterval(75);
+        connect(&m_edgePoll, &QTimer::timeout, this, &Navigator::pollEdge);
+#else
         m_shortcutAction.setObjectName("ToggleNavigator");
         m_shortcutAction.setText(QStringLiteral("Ostende vel cela   Показать или скрыть"));
         m_shortcutAction.setProperty("componentName", "invisibilis");
@@ -82,6 +104,7 @@ public:
         const QKeySequence standard(defaultShortcut, QKeySequence::PortableText);
         accel->setDefaultShortcut(&m_shortcutAction, {standard});
         accel->setShortcut(&m_shortcutAction, {standard}, KGlobalAccel::Autoloading);
+#endif
 
         m_tray.setIcon(QApplication::windowIcon());
         m_tray.setToolTip("invisibilis");
@@ -107,18 +130,35 @@ public:
     {
         engine.setInitialProperties({{"bridge", QVariant::fromValue(static_cast<QObject *>(this))}});
         engine.load(QUrl("qrc:/qml/Browser.qml"));
-        engine.load(QUrl("qrc:/qml/Edge.qml"));
-        if (engine.rootObjects().size() != 2)
+        if (engine.rootObjects().size() != 1)
             return false;
 
         m_browser = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        m_edge = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
-        if (!m_browser || !m_edge)
+        if (!m_browser)
             return false;
 
         connect(m_browser, &QWindow::widthChanged, this, &Navigator::updateFrame);
         connect(m_browser, &QWindow::heightChanged, this, &Navigator::updateFrame);
         updateFrame();
+
+#ifdef _WIN32
+        auto placeOnPrimaryScreen = [this](QScreen *screen) {
+            if (m_screenConnection)
+                disconnect(m_screenConnection);
+            m_browser->setScreen(screen);
+            m_browser->setGeometry(screen->availableGeometry());
+            m_screenConnection = connect(screen, &QScreen::availableGeometryChanged, m_browser,
+                                         [this](const QRect &area) { m_browser->setGeometry(area); });
+        };
+        placeOnPrimaryScreen(qApp->primaryScreen());
+        connect(qApp, &QGuiApplication::primaryScreenChanged, this, placeOnPrimaryScreen);
+#else
+        engine.load(QUrl("qrc:/qml/Edge.qml"));
+        if (engine.rootObjects().size() != 2)
+            return false;
+        m_edge = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+        if (!m_edge)
+            return false;
 
         using Layer = LayerShellQt::Window;
         auto *browserLayer = Layer::get(m_browser);
@@ -143,6 +183,7 @@ public:
             m_browser->setScreen(screen);
             updateEdge();
         });
+#endif
         connect(m_browser, &QWindow::activeChanged, this, [this] {
             if (m_browser->isActive()) {
                 m_hadFocus = true;
@@ -172,11 +213,29 @@ public:
     bool stealth() const { return m_stealth; }
     QString shortcut() const
     {
+#ifdef _WIN32
+        return m_windowsShortcut.shortcut();
+#else
         const auto keys = KGlobalAccel::self()->shortcut(&m_shortcutAction);
         return keys.isEmpty() ? QString() : keys.first().toString(QKeySequence::PortableText);
+#endif
     }
     QString shortcutStatus() const { return m_shortcutStatus; }
     QRect frame() const { return m_frame; }
+    QString shortcutExample() const { return QString::fromLatin1(defaultShortcut); }
+    QStringList sessionUrls() const { return m_settings.value("session/urls").toStringList(); }
+    int sessionIndex() const { return m_settings.value("session/active", 0).toInt(); }
+
+    Q_INVOKABLE void storeSession(QStringList urls, int active)
+    {
+        for (auto &entry : urls) {
+            const QUrl url(entry);
+            if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https"))
+                entry = "about:blank";
+        }
+        m_settings.setValue("session/urls", urls);
+        m_settings.setValue("session/active", active);
+    }
 
     Q_INVOKABLE void dragFrame(const QRect &initial, const QPoint &delta, int edges)
     {
@@ -254,16 +313,22 @@ public:
 
     Q_INVOKABLE void setShortcut(const QString &text)
     {
-        auto *accel = KGlobalAccel::self();
         const auto value = text.trimmed();
         const auto key = QKeySequence::fromString(value, QKeySequence::PortableText);
         if (!value.isEmpty() && (key.count() != 1 || key[0].key() == Qt::Key_unknown
                                  || key[0].keyboardModifiers() == Qt::NoModifier)) {
             m_shortcutStatus = "invalid";
+#ifdef _WIN32
+        } else {
+            m_shortcutStatus = m_windowsShortcut.setShortcut(key);
+            if (m_shortcutStatus == "saved")
+                m_settings.setValue("shortcut", shortcut());
+#else
         } else if (!key.isEmpty() && key.toString(QKeySequence::PortableText) != shortcut()
                    && !KGlobalAccel::isGlobalShortcutAvailable(key, "invisibilis")) {
             m_shortcutStatus = "busy";
         } else {
+            auto *accel = KGlobalAccel::self();
             const auto previous = accel->shortcut(&m_shortcutAction);
             const QList<QKeySequence> requested = key.isEmpty() ? QList<QKeySequence>() : QList<QKeySequence>{key};
             if (accel->setShortcut(&m_shortcutAction, requested, KGlobalAccel::NoAutoloading)
@@ -273,23 +338,15 @@ public:
                 accel->setShortcut(&m_shortcutAction, previous, KGlobalAccel::NoAutoloading);
                 m_shortcutStatus = "failed";
             }
+#endif
         }
         emit shortcutChanged();
     }
 
     Q_INVOKABLE void conceal()
     {
-        if (!m_browser->isVisible() || m_hiding)
+        if (!m_browser->isVisible())
             return;
-        m_hiding = true;
-        m_browser->setProperty("entered", false);
-    }
-
-    Q_INVOKABLE void finishConceal()
-    {
-        if (!m_hiding)
-            return;
-        m_hiding = false;
         m_hadFocus = false;
         m_browser->hide();
         m_edgeCooldown.start();
@@ -380,17 +437,20 @@ private:
 
     void reveal()
     {
-        m_hiding = false;
         m_edgeCooldown.stop();
+#ifdef _WIN32
+        m_edgePoll.stop();
+        m_edgeSamples = 0;
+#else
         m_edge->hide();
+#endif
         m_browser->show();
-        m_browser->setProperty("entered", true);
         m_browser->requestActivate();
     }
 
     void toggle()
     {
-        if (m_browser->isVisible() && !m_hiding)
+        if (m_browser->isVisible())
             conceal();
         else
             reveal();
@@ -398,8 +458,31 @@ private:
 
     void updateEdge()
     {
-        m_edge->setVisible(m_stealth && !m_browser->isVisible() && !m_edgeCooldown.isActive());
+        const bool armed = m_stealth && !m_browser->isVisible() && !m_edgeCooldown.isActive();
+#ifdef _WIN32
+        if (armed) {
+            if (!m_edgePoll.isActive())
+                m_edgePoll.start();
+        } else {
+            m_edgePoll.stop();
+            m_edgeSamples = 0;
+        }
+#else
+        m_edge->setVisible(armed);
+#endif
     }
+
+#ifdef _WIN32
+    void pollEdge()
+    {
+        const auto screen = qApp->primaryScreen()->geometry();
+        const auto cursor = QCursor::pos();
+        const QRect edge(screen.left(), screen.top() + 28, 3, qMax(0, screen.height() - 56));
+        m_edgeSamples = edge.contains(cursor) ? m_edgeSamples + 1 : 0;
+        if (m_edgeSamples >= 3)
+            revealFromEdge();
+    }
+#endif
 
     QSettings m_settings;
     int m_transparency;
@@ -408,10 +491,16 @@ private:
     QRectF m_relativeFrame;
     QRect m_frame;
     QQuickWindow *m_browser = nullptr;
+#ifdef _WIN32
+    WindowsShortcut m_windowsShortcut{[this] { toggle(); }};
+    QTimer m_edgePoll;
+    QMetaObject::Connection m_screenConnection;
+    int m_edgeSamples = 0;
+#else
     QQuickWindow *m_edge = nullptr;
-    bool m_hiding = false;
-    bool m_hadFocus = false;
     QAction m_shortcutAction;
+#endif
+    bool m_hadFocus = false;
     QMenu m_trayMenu;
     QSystemTrayIcon m_tray;
     QTimer m_edgeCooldown;
@@ -435,18 +524,41 @@ int main(int argc, char **argv)
     app.setQuitOnLastWindowClosed(false);
     app.setWindowIcon(QIcon(":/assets/invisibilis.png"));
 
+    const auto input = app.arguments().value(1);
+#ifdef _WIN32
+    const auto instanceName = "invisibilis-" + qEnvironmentVariable("USERNAME");
+    QLockFile instanceLock(QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+                           + '/' + instanceName + ".lock");
+    if (!instanceLock.tryLock()) {
+        QLocalSocket socket;
+        socket.connectToServer(instanceName);
+        if (!socket.waitForConnected(2000))
+            return 1;
+        const auto message = QUrl::toPercentEncoding(input) + '\n';
+        if (socket.write(message) != message.size())
+            return 1;
+        return socket.bytesToWrite() == 0 || socket.waitForBytesWritten(2000) ? 0 : 1;
+    }
+    QLocalServer server;
+    server.setSocketOptions(QLocalServer::UserAccessOption);
+    if (!server.listen(instanceName)) {
+        qCritical("Altera instantia aperiri non potest. / Не удалось зарегистрировать экземпляр приложения.");
+        return 1;
+    }
+#else
     if (!app.platformName().startsWith("wayland")) {
         qCritical("Sessio Wayland necessaria est. / Требуется сеанс Wayland.");
         return 1;
     }
 
-    const auto input = app.arguments().value(1);
     auto bus = QDBusConnection::sessionBus();
     if (bus.isConnected() && !bus.registerService(serviceName)) {
         auto message = QDBusMessage::createMethodCall(serviceName, objectPath, serviceName, "Open");
         message << input;
         return bus.call(message, QDBus::Block, 3000).type() == QDBusMessage::ReplyMessage ? 0 : 1;
     }
+
+#endif
 
     app.setStyle("Fusion");
     QQuickStyle::setStyle("Basic");
@@ -455,7 +567,25 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     if (!navigator.initialize(engine))
         return 1;
+#ifdef _WIN32
+    QObject::connect(&server, &QLocalServer::newConnection, &navigator, [&] {
+        auto *socket = server.nextPendingConnection();
+        const auto deliver = [socket, &navigator] {
+            if (!socket->canReadLine())
+                return;
+            navigator.Open(QString::fromUtf8(QByteArray::fromPercentEncoding(socket->readLine().trimmed())));
+            socket->disconnectFromServer();
+        };
+        QObject::connect(socket, &QLocalSocket::readyRead, &navigator, deliver);
+        QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+        deliver();
+    });
+#else
     bus.registerObject(objectPath, &navigator, QDBusConnection::ExportScriptableSlots);
+#endif
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &engine, [&engine] {
+        QMetaObject::invokeMethod(engine.rootObjects().first(), "saveSession");
+    });
     navigator.start(input);
     return app.exec();
 }

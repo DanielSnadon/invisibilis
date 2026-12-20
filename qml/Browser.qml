@@ -12,11 +12,12 @@ Window {
     width: 1000
     height: 720
     flags: Qt.FramelessWindowHint
-    property bool entered: false
+           | (Qt.platform.os === "windows" ? Qt.Tool | Qt.WindowStaysOnTopHint : 0)
     property bool geometryEditing: false
     property bool panelOpen: false
     property bool settingsOpen: false
     property var tabs: []
+    property bool sessionReady: false
     property WebEngineView currentPage: null
     property WebEngineProfile sharedProfile: null
     readonly property int minZoom: 25
@@ -29,16 +30,24 @@ Window {
         browser.bridge.conceal()
     }
 
-    onEnteredChanged: {
+    onVisibleChanged: {
         leaveDelay.stop()
-        if (!entered) {
+        if (!visible) {
             panelOpen = false
             geometryEditing = false
         }
-        fade.stop()
-        fade.duration = entered && bridge.stealth ? 1000 : 180
-        fade.to = entered ? 1 : 0
-        fade.start()
+    }
+
+    onTabsChanged: scheduleSessionSave()
+    onCurrentPageChanged: scheduleSessionSave()
+
+    function scheduleSessionSave() {
+        if (sessionReady)
+            Qt.callLater(saveSession)
+    }
+
+    function saveSession() {
+        bridge.storeSession(tabs.map(page => page.url.toString()), tabs.indexOf(currentPage))
     }
 
     onGeometryEditingChanged: {
@@ -111,7 +120,13 @@ Window {
 
     Component.onCompleted: {
         sharedProfile = browserProfile.createProfile()
-        addTab(null, true)
+        for (const address of bridge.sessionUrls)
+            addTab(address, false)
+        if (tabs.length === 0)
+            addTab(null, true)
+        else
+            currentPage = tabs[Math.min(Math.max(bridge.sessionIndex, 0), tabs.length - 1)]
+        sessionReady = true
     }
 
     HoverHandler {
@@ -120,7 +135,7 @@ Window {
         onHoveredChanged: {
             if (hovered)
                 leaveDelay.stop()
-            else if (browser.entered && !browser.geometryEditing && browser.bridge.stealth)
+            else if (browser.visible && !browser.geometryEditing && browser.bridge.stealth)
                 leaveDelay.restart()
         }
     }
@@ -176,6 +191,7 @@ Window {
                     request.openIn(page)
                 }
             }
+            onUrlChanged: browser.scheduleSessionSave()
             onWindowCloseRequested: browser.closeTab(webPage)
         }
     }
@@ -186,16 +202,6 @@ Window {
         y: browser.bridge.frame.y
         width: browser.bridge.frame.width
         height: browser.bridge.frame.height
-        opacity: 0
-        layer.enabled: opacity > 0 && opacity < 1
-
-        NumberAnimation {
-            id: fade
-            target: sheet
-            property: "opacity"
-            easing.type: Easing.InOutQuad
-            onFinished: if (!browser.entered) browser.bridge.finishConceal()
-        }
 
         Item {
             id: pages
@@ -435,7 +441,7 @@ Window {
                             selectionColor: browser.palette.highlight
                             selectByMouse: true
                             Accessible.name: "Clavis universalis / Глобальный хоткей"
-                            placeholderText: "Meta+Shift+I"
+                            placeholderText: browser.bridge.shortcutExample
                             placeholderTextColor: browser.palette.placeholderText
                             text: browser.bridge.shortcut
                             onAccepted: browser.bridge.setShortcut(text)
@@ -459,7 +465,7 @@ Window {
                                 failed: "Non servata"
                             })[browser.bridge.shortcutStatus] || ""
                             russian: ({
-                                saved: "Сохранён", busy: "Занят", invalid: "Например, Meta+Shift+I",
+                                saved: "Сохранён", busy: "Занят", invalid: "Неверная комбинация",
                                 failed: "Не сохранён"
                             })[browser.bridge.shortcutStatus] || ""
                         }
