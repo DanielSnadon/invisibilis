@@ -10,14 +10,14 @@ Row {
     Text {
         text: caption.latin
         font.pixelSize: caption.textSize
-        color: "#dce1e6"
+        color: caption.palette.windowText
         textFormat: Text.PlainText
     }
     Text {
         anchors.verticalCenter: parent.verticalCenter
         text: caption.russian
         font.pixelSize: Math.max(8, caption.textSize - 2)
-        color: "#dce1e6"
+        color: caption.palette.windowText
         opacity: 0.43
         textFormat: Text.PlainText
     }

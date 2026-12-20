@@ -1,7 +1,7 @@
 # invisibilis
 
-Navigator obscurus et discretus pro Fedora KDE Plasma 6 (Wayland).
-<sub><i>Тёмный минималистичный браузер для Fedora KDE Plasma 6 (Wayland).</i></sub>
+Navigator discretus pro Fedora KDE Plasma 6 (Wayland).
+<sub><i>Минималистичный браузер для Fedora KDE Plasma 6 (Wayland).</i></sub>
 
 ## Institutio · <sub>Установка</sub>
 
@@ -28,11 +28,13 @@ Institutio tabulam `invisibilis.desktop` in indicem applicationum addit, ut port
 | Renova / Claude instrumenta <sub>Обновить / закрыть панель</sub> | `Ctrl+R` / `Esc` |
 | Ostende vel cela <sub>Показать / скрыть в трей</sub> | `Meta+Shift+I` · Optiones → Clavis universalis <sub>Меняется в настройках. Meta — клавиша Win.</sub> |
 | Visibilitas plena <sub>Вернуть 100% видимости</sub> | `Ctrl+Shift+0` · Plena visibilitas <sub>Или пункт «Видимость 100%» в меню значка трея.</sub> |
+| Thema <sub>Светлая и тёмная тема</sub> | ☀ / ☾ <sub>В нижней панели. Тема сохраняется.</sub> |
+| Scala paginae <sub>Масштаб страницы</sub> | − / + <sub>Масштаб текущей вкладки. Нажми на процент, чтобы вернуть 100%.</sub> |
 | Fenestra <sub>Размер и положение окна</sub> | Optiones → Fenestra / `Ctrl+Shift+M` <sub>Потяни за угол, чтобы изменить размер, или за верхнюю плашку, чтобы переместить окно. Кнопка ⤢ разворачивает его во всю рабочую область. ✓ или Esc завершает настройку.</sub> |
 | Modus occultus <sub>Скрытный режим</sub> | Optiones → Modus occultus <sub>Окно плавно проявляется при наведении на левый край основного монитора. После ухода указателя или потери фокуса оно плавно скрывается.</sub> |
 
-Visibilitas: 1–100%. Signum trium punctorum opacum manet.
-<sub><i>Видимость страницы и нижней панели регулируется от 1 до 100%. Три точки остаются непрозрачными.</i></sub>
+Visibilitas: 1–100%.
+<sub><i>Видимость страницы, нижней панели и кнопки «…» регулируется от 1 до 100%. Ctrl+L открывает панель при любой видимости.</i></sub>
 
 Clavis, visibilitas, modus occultus, situs et magnitudo fenestrae servantur.
 <sub><i>Хоткей, видимость, скрытный режим, положение и размер окна сохраняются между запусками.</i></sub>

@@ -13,7 +13,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        border.color: "#81949e"
+        border.color: editor.palette.mid
     }
 
     Rectangle {
@@ -22,7 +22,7 @@ Item {
         anchors.topMargin: 8
         width: moveLabel.implicitWidth + 26
         height: 28
-        color: "#202930"
+        color: editor.palette.button
         radius: 4
 
         Caption {
@@ -78,7 +78,7 @@ Item {
                 anchors.centerIn: parent
                 width: 7
                 height: 7
-                color: "#a9bac2"
+                color: editor.palette.buttonText
                 radius: 1
             }
         }

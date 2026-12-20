@@ -19,6 +19,9 @@ Window {
     property var tabs: []
     property WebEngineView currentPage: null
     property WebEngineProfile sharedProfile: null
+    readonly property int minZoom: 25
+    readonly property int maxZoom: 500
+    readonly property int zoomPercent: currentPage ? Math.round(currentPage.zoomFactor * 100) : 100
     readonly property real visibilityFraction: browser.bridge.transparency / 100
 
     onClosing: (event) => {
@@ -91,6 +94,11 @@ Window {
             currentPage.forceActiveFocus()
     }
 
+    function setPageZoom(percent) {
+        if (currentPage)
+            currentPage.zoomFactor = Math.max(minZoom, Math.min(maxZoom, percent)) / 100
+    }
+
     function navigate(value) {
         const url = browser.bridge.resolve(value)
         if (url && url.toString() !== "" && currentPage) {
@@ -133,6 +141,9 @@ Window {
     }
     Shortcut { sequence: "Ctrl+W"; onActivated: browser.closeTab(browser.currentPage) }
     Shortcut { sequence: "Ctrl+R"; onActivated: if (browser.currentPage) browser.currentPage.reload() }
+    Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; onActivated: browser.setPageZoom(browser.zoomPercent + 10) }
+    Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: browser.setPageZoom(browser.zoomPercent - 10) }
+    Shortcut { sequence: "Ctrl+0"; onActivated: browser.setPageZoom(100) }
     Shortcut { sequence: "Ctrl+Shift+0"; onActivated: browser.bridge.transparency = 100 }
     Shortcut {
         sequence: "Esc"
@@ -153,9 +164,9 @@ Window {
             anchors.fill: parent
             visible: browser.currentPage === webPage
             profile: browser.sharedProfile
-            backgroundColor: "#111418"
+            backgroundColor: browser.palette.window
             url: "about:blank"
-            settings.forceDarkMode: true
+            settings.forceDarkMode: browser.bridge.darkTheme
             settings.localContentCanAccessFileUrls: false
             settings.localContentCanAccessRemoteUrls: false
             onNewWindowRequested: (request) => {
@@ -194,7 +205,7 @@ Window {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#111418"
+                color: browser.palette.window
             }
         }
 
@@ -205,8 +216,8 @@ Window {
             anchors.bottom: parent.bottom
             height: controls.implicitHeight + 20
             visible: browser.panelOpen
-            color: "#ee101316"
-            border.color: "#415059"
+            color: Qt.rgba(browser.palette.window.r, browser.palette.window.g, browser.palette.window.b, 0.94)
+            border.color: browser.palette.mid
             border.width: 1
             opacity: browser.visibilityFraction
             layer.enabled: opacity < 1
@@ -249,15 +260,15 @@ Window {
                         Layout.preferredHeight: 27
                         font.pixelSize: 11
                         selectByMouse: true
-                        color: "#dce1e6"
-                        selectionColor: "#516975"
-                        selectedTextColor: "#ffffff"
+                        color: browser.palette.text
+                        selectionColor: browser.palette.highlight
+                        selectedTextColor: browser.palette.highlightedText
                         Accessible.name: "Inscriptio vel quaestio / Адрес или поиск"
                         placeholderText: ""
                         text: browser.currentPage ? browser.bridge.displayAddress(browser.currentPage.url) : ""
                         background: Rectangle {
-                            color: "#1b2227"
-                            border.color: address.activeFocus ? "#647883" : "#37444c"
+                            color: browser.palette.base
+                            border.color: address.activeFocus ? browser.palette.highlight : browser.palette.mid
                             radius: 4
                         }
                         Caption {
@@ -268,6 +279,33 @@ Window {
                             latin: "Inscriptio vel quaestio"; russian: "Адрес или поиск"
                         }
                         onAccepted: browser.navigate(text)
+                    }
+                    Glyph {
+                        objectName: "zoomOut"
+                        text: "−"; latin: "Minue"; russian: "Уменьшить масштаб"
+                        enabled: browser.currentPage !== null && browser.zoomPercent > browser.minZoom
+                        onClicked: browser.setPageZoom(browser.zoomPercent - 10)
+                    }
+                    Glyph {
+                        objectName: "zoomReset"
+                        implicitWidth: 42
+                        text: browser.zoomPercent + "%"
+                        latin: "Scala"; russian: "Сбросить масштаб"
+                        accessibleValue: text
+                        onClicked: browser.setPageZoom(100)
+                    }
+                    Glyph {
+                        objectName: "zoomIn"
+                        text: "+"; latin: "Auge"; russian: "Увеличить масштаб"
+                        enabled: browser.currentPage !== null && browser.zoomPercent < browser.maxZoom
+                        onClicked: browser.setPageZoom(browser.zoomPercent + 10)
+                    }
+                    Glyph {
+                        objectName: "themeToggle"
+                        text: browser.bridge.darkTheme ? "☀" : "☾"
+                        latin: browser.bridge.darkTheme ? "Thema lucidum" : "Thema obscurum"
+                        russian: browser.bridge.darkTheme ? "Светлая тема" : "Тёмная тема"
+                        onClicked: browser.bridge.darkTheme = !browser.bridge.darkTheme
                     }
                     Glyph {
                         text: "⚙"; latin: "Optiones"; russian: "Настройки"
@@ -303,8 +341,8 @@ Window {
                                 onClicked: browser.currentPage = modelData
                                 Accessible.name: tab.modelData.title || "Nova / Новая"
                                 background: Rectangle {
-                                    color: browser.currentPage === tab.modelData ? "#2a373f"
-                                          : tab.hovered ? "#232c32" : "#192025"
+                                    color: browser.currentPage === tab.modelData ? browser.palette.dark
+                                          : tab.hovered ? browser.palette.button : browser.palette.alternateBase
                                     radius: 4
                                 }
                                 contentItem: Item {
@@ -316,7 +354,7 @@ Window {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: tab.modelData.title || ""
                                         textFormat: Text.PlainText
-                                        color: "#dce1e6"
+                                        color: browser.palette.text
                                         font.pixelSize: 10
                                         elide: Text.ElideRight
                                     }
@@ -361,19 +399,19 @@ Window {
                             y: level.topPadding + level.availableHeight / 2 - height / 2
                             width: level.availableWidth
                             height: 2
-                            color: "#46575f"
+                            color: browser.palette.mid
                         }
                         handle: Rectangle {
                             x: level.leftPadding + level.visualPosition * (level.availableWidth - width)
                             y: level.topPadding + level.availableHeight / 2 - height / 2
                             width: 9; height: 9; radius: 5
-                            color: level.activeFocus ? "#ffffff" : "#c2d0d6"
+                            color: level.activeFocus ? browser.palette.highlight : browser.palette.text
                         }
                     }
                     Text {
                         Layout.preferredWidth: 32
                         text: browser.bridge.transparency + "%"
-                        color: "#dce1e6"
+                        color: browser.palette.text
                         font.pixelSize: 10
                     }
                 }
@@ -383,7 +421,7 @@ Window {
                     Layout.fillWidth: true
                     spacing: 5
 
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#37444c" }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: browser.palette.mid }
 
                     RowLayout {
                         spacing: 7
@@ -393,15 +431,15 @@ Window {
                             Layout.preferredWidth: 144
                             Layout.preferredHeight: 27
                             font.pixelSize: 10
-                            color: "#dce1e6"
-                            selectionColor: "#516975"
+                            color: browser.palette.text
+                            selectionColor: browser.palette.highlight
                             selectByMouse: true
                             Accessible.name: "Clavis universalis / Глобальный хоткей"
                             placeholderText: "Meta+Shift+I"
-                            placeholderTextColor: "#85939b"
+                            placeholderTextColor: browser.palette.placeholderText
                             text: browser.bridge.shortcut
                             onAccepted: browser.bridge.setShortcut(text)
-                            background: Rectangle { radius: 4; color: "#1b2227"; border.color: "#46575f" }
+                            background: Rectangle { radius: 4; color: browser.palette.base; border.color: browser.palette.mid }
                         }
                         Glyph {
                             text: "✓"; latin: "Serva"; russian: "Сохранить"
@@ -438,12 +476,13 @@ Window {
                                 x: stealthToggle.leftPadding
                                 y: (stealthToggle.height - height) / 2
                                 width: 25; height: 12; radius: 6
-                                color: stealthToggle.checked ? "#516975" : "#303b42"
-                                border.color: "#61717a"
+                                color: stealthToggle.checked ? browser.palette.highlight : browser.palette.button
+                                border.color: browser.palette.mid
                                 Rectangle {
                                     x: stealthToggle.checked ? 14 : 3
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 8; height: 8; radius: 4; color: "#dce1e6"
+                                    width: 8; height: 8; radius: 4
+                                    color: stealthToggle.checked ? browser.palette.highlightedText : browser.palette.text
                                 }
                             }
                         }
@@ -472,6 +511,9 @@ Window {
 
         AbstractButton {
             id: menuButton
+            objectName: "menuButton"
+            opacity: browser.visibilityFraction
+            layer.enabled: opacity < 1
             visible: !browser.geometryEditing
             width: 28
             height: 22
@@ -480,14 +522,14 @@ Window {
             anchors.margins: 6
             hoverEnabled: true
             Accessible.name: "Aperi tabulas / Открыть панель"
-            background: Rectangle { color: menuButton.hovered ? "#273037" : "#151b20"; radius: 4 }
+            background: Rectangle { color: menuButton.hovered ? browser.palette.button : browser.palette.window; radius: 4 }
             contentItem: Item {
                 Row {
                     anchors.centerIn: parent
                     spacing: 3
                     Repeater {
                         model: 3
-                        Rectangle { width: 3; height: 3; radius: 1.5; color: "#e2e8ee" }
+                        Rectangle { width: 3; height: 3; radius: 1.5; color: browser.palette.buttonText }
                     }
                 }
             }

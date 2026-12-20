@@ -16,6 +16,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QSettings>
+#include <QStyleHints>
 #include <QSystemTrayIcon>
 #include <QTimer>
 #include <QtWebEngineQuick>
@@ -52,6 +53,7 @@ class Navigator final : public QObject
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "io.github.danielsnadon.invisibilis")
     Q_PROPERTY(int transparency READ transparency WRITE setTransparency NOTIFY transparencyChanged)
+    Q_PROPERTY(bool darkTheme READ darkTheme WRITE setDarkTheme NOTIFY darkThemeChanged)
     Q_PROPERTY(bool stealth READ stealth NOTIFY stealthChanged)
     Q_PROPERTY(QString shortcut READ shortcut NOTIFY shortcutChanged)
     Q_PROPERTY(QString shortcutStatus READ shortcutStatus NOTIFY shortcutChanged)
@@ -61,9 +63,12 @@ public:
     explicit Navigator(QObject *parent = nullptr)
         : QObject(parent)
         , m_transparency(qBound(1, m_settings.value("opacity", 100).toInt(), 100))
+        , m_darkTheme(m_settings.value("darkTheme", true).toBool())
         , m_stealth(m_settings.value("stealth", false).toBool())
         , m_relativeFrame(m_settings.value("window/frame", QRectF(0, 0, 1, 1)).toRectF())
     {
+        applyTheme();
+
         m_shortcutAction.setObjectName("ToggleNavigator");
         m_shortcutAction.setText(QStringLiteral("Ostende vel cela   Показать или скрыть"));
         m_shortcutAction.setProperty("componentName", "invisibilis");
@@ -148,6 +153,19 @@ public:
     }
 
     int transparency() const { return m_transparency; }
+    bool darkTheme() const { return m_darkTheme; }
+
+    void setDarkTheme(bool dark)
+    {
+        if (m_darkTheme == dark)
+            return;
+
+        m_darkTheme = dark;
+        m_settings.setValue("darkTheme", dark);
+        applyTheme();
+        emit darkThemeChanged();
+    }
+
     bool stealth() const { return m_stealth; }
     QString shortcut() const
     {
@@ -301,11 +319,37 @@ public slots:
 
 signals:
     void transparencyChanged();
+    void darkThemeChanged();
     void stealthChanged();
     void shortcutChanged();
     void frameChanged();
 
 private:
+    void applyTheme()
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        QApplication::styleHints()->setColorScheme(m_darkTheme ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+#endif
+        QPalette palette;
+        palette.setColor(QPalette::Window, QColor(m_darkTheme ? "#111418" : "#f7f8fa"));
+        palette.setColor(QPalette::Base, QColor(m_darkTheme ? "#1b2227" : "#ffffff"));
+        palette.setColor(QPalette::AlternateBase, QColor(m_darkTheme ? "#192025" : "#e4e9ed"));
+        palette.setColor(QPalette::Button, QColor(m_darkTheme ? "#273037" : "#dce4ea"));
+        palette.setColor(QPalette::Mid, QColor(m_darkTheme ? "#61717a" : "#85939e"));
+        palette.setColor(QPalette::Dark, QColor(m_darkTheme ? "#2a373f" : "#cdd9e2"));
+        palette.setColor(QPalette::Highlight, QColor(m_darkTheme ? "#516975" : "#416578"));
+        palette.setColor(QPalette::HighlightedText, QColor("#ffffff"));
+
+        const QColor foreground(m_darkTheme ? "#dce1e6" : "#1d2933");
+        palette.setColor(QPalette::Text, foreground);
+        palette.setColor(QPalette::ButtonText, foreground);
+        palette.setColor(QPalette::WindowText, foreground);
+        palette.setColor(QPalette::PlaceholderText, QColor(m_darkTheme ? "#85939b" : "#586973"));
+        palette.setColor(QPalette::ToolTipBase, palette.color(QPalette::Base));
+        palette.setColor(QPalette::ToolTipText, foreground);
+        QApplication::setPalette(palette);
+    }
+
     QSize minimumFrameSize() const
     {
         return m_browser->size().boundedTo(QSize(540, 300));
@@ -356,6 +400,7 @@ private:
 
     QSettings m_settings;
     int m_transparency;
+    bool m_darkTheme;
     bool m_stealth;
     QRectF m_relativeFrame;
     QRect m_frame;
@@ -395,15 +440,6 @@ int main(int argc, char **argv)
     }
 
     app.setStyle("Fusion");
-    QPalette palette;
-    palette.setColor(QPalette::Window, QColor("#101316"));
-    palette.setColor(QPalette::WindowText, QColor("#dce0e4"));
-    palette.setColor(QPalette::Base, QColor("#171b20"));
-    palette.setColor(QPalette::Text, QColor("#dce0e4"));
-    palette.setColor(QPalette::Button, QColor("#171b20"));
-    palette.setColor(QPalette::ButtonText, QColor("#dce0e4"));
-    palette.setColor(QPalette::Highlight, QColor("#516975"));
-    app.setPalette(palette);
     QQuickStyle::setStyle("Basic");
 
     Navigator navigator;
