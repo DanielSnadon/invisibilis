@@ -36,6 +36,7 @@ Window {
             geometryEditing = false
         }
         fade.stop()
+        fade.duration = entered && bridge.stealth ? 1000 : 180
         fade.to = entered ? 1 : 0
         fade.start()
     }
@@ -192,7 +193,6 @@ Window {
             id: fade
             target: sheet
             property: "opacity"
-            duration: 180
             easing.type: Easing.InOutQuad
             onFinished: if (!browser.entered) browser.bridge.finishConceal()
         }

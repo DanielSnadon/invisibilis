@@ -21,6 +21,9 @@
 #include <QTimer>
 #include <QtWebEngineQuick>
 
+#include <cstdio>
+#include <cstring>
+
 namespace {
 constexpr auto serviceName = "io.github.danielsnadon.invisibilis";
 constexpr auto objectPath = "/Navigator";
@@ -417,10 +420,16 @@ private:
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+        std::puts("invisibilis " INVISIBILIS_VERSION);
+        return 0;
+    }
+
     QQuickWindow::setDefaultAlphaBuffer(true);
     QtWebEngineQuick::initialize();
     QApplication app(argc, argv);
     app.setApplicationName("invisibilis");
+    app.setApplicationVersion(INVISIBILIS_VERSION);
     app.setOrganizationName("invisibilis");
     app.setDesktopFileName("invisibilis");
     app.setQuitOnLastWindowClosed(false);

@@ -18,6 +18,21 @@ invisibilis
 Institutio tabulam `invisibilis.desktop` in indicem applicationum addit, ut portale XDG navigatorem agnoscat.
 <sub><i>Установка добавляет invisibilis.desktop в меню приложений. Этот файл нужен XDG Desktop Portal, чтобы распознать приложение. При запуске сборки без установленного файла портал может вывести «App info not found».</i></sub>
 
+## Renovatio · <sub>Обновление</sub>
+
+Claude navigatorem per iconem systematis et ex directorio proiecti procede.
+<sub><i>Выйди из браузера через значок в трее и выполни команды в папке проекта.</i></sub>
+
+```bash
+git switch main &&
+git pull --ff-only &&
+cmake -S . -B build &&
+cmake --build build &&
+sudo cmake --install build --prefix /usr/local &&
+/usr/local/bin/invisibilis --version &&
+/usr/local/bin/invisibilis
+```
+
 ## Usus · <sub>Управление</sub>
 
 | Actio <sub>Действие</sub> | Modus <sub>Управление</sub> |
@@ -31,7 +46,7 @@ Institutio tabulam `invisibilis.desktop` in indicem applicationum addit, ut port
 | Thema <sub>Светлая и тёмная тема</sub> | ☀ / ☾ <sub>В нижней панели. Тема сохраняется.</sub> |
 | Scala paginae <sub>Масштаб страницы</sub> | − / + <sub>Масштаб текущей вкладки. Нажми на процент, чтобы вернуть 100%.</sub> |
 | Fenestra <sub>Размер и положение окна</sub> | Optiones → Fenestra / `Ctrl+Shift+M` <sub>Потяни за угол, чтобы изменить размер, или за верхнюю плашку, чтобы переместить окно. Кнопка ⤢ разворачивает его во всю рабочую область. ✓ или Esc завершает настройку.</sub> |
-| Modus occultus <sub>Скрытный режим</sub> | Optiones → Modus occultus <sub>Окно плавно проявляется при наведении на левый край основного монитора. После ухода указателя или потери фокуса оно плавно скрывается.</sub> |
+| Modus occultus <sub>Скрытный режим</sub> | Optiones → Modus occultus <sub>Окно проявляется за одну секунду при наведении на левый край основного монитора. После ухода указателя или потери фокуса оно плавно скрывается.</sub> |
 
 Visibilitas: 1–100%.
 <sub><i>Видимость страницы, нижней панели и кнопки «…» регулируется от 1 до 100%. Ctrl+L открывает панель при любой видимости.</i></sub>
